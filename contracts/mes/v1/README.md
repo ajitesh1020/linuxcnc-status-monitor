@@ -96,6 +96,10 @@ fixed these points:
   belongs to that run.
 - Value lists that the plan left open are defined: `framing`, the
   `operator.session_ended` reasons and the `scanner.state` USB fields.
+- Tool breaks (1.4) are their own events (`tool.break_detected`,
+  `tool.replaced`), not a `tool.snapshot` state: a snapshot is taken at run
+  start, a break happens during the run. `execution.ended` says only why the
+  run stopped (`stop_reason`).
 
 ## Vendoring (agent and MillWright repos)
 

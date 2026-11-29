@@ -26,6 +26,8 @@ loopback, point-to-point links and anything in ``exclude_interfaces``.
 is bound to the interface's IPv4 address, "auto" becomes that interface's
 broadcast address only, and a fixed IP or host name is used only if the route
 to it leaves through that interface (``ip route get <ip> from <address>``).
+A loopback address (``127.0.0.1``: a FloorWatch dashboard on this same PC) is
+always kept: it never leaves the PC, so it cannot reach another network.
 Binding the source address alone would not be enough: Linux may still route a
 packet out of another card. SO_BINDTODEVICE would need root. The interface is
 refused (nothing is sent) if it has a Mesa board on it or is listed in
@@ -207,6 +209,14 @@ def plan_interface(interface: str, exclude: Iterable[str]) -> InterfacePlan:
     return InterfacePlan(interface, found[0], found[1])
 
 
+def is_loopback(ip: str) -> bool:
+    """127.x.x.x: delivered inside this PC, never put on a wire."""
+    try:
+        return ipaddress.IPv4Address(ip).is_loopback
+    except ValueError:
+        return False
+
+
 def parse_targets(setting: str) -> List[str]:
     items = [s.strip() for s in str(setting or "").split(",")]
     return [s for s in items if s] or ["auto"]
@@ -240,7 +250,7 @@ def resolve_targets(setting: str, exclude: Iterable[str],
         return out
     kept = []
     for ip in out:
-        if ip == plan.broadcast or route_device(ip, plan.address) == plan.interface:
+        if is_loopback(ip) or ip == plan.broadcast or route_device(ip, plan.address) == plan.interface:
             kept.append(ip)
         else:
             logger.warning("Not sending to %s: it is not reached through "

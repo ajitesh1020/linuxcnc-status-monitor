@@ -55,6 +55,7 @@ RULES = {
     "time_order": "ended before it started",
     "raw": "scan data over the byte limit, not valid base64, or text with control characters",
     "fixture_position": "a fixture position names a scan that is not in scan_ids",
+    "stop_reason": "a completed run has no stop_reason",
     "too_large": "the encoded event is over max_event_bytes",
     "encoding": "not UTF-8",
     "json": "not a JSON object, or NaN / Infinity",
@@ -342,6 +343,8 @@ def _payload_rules(type_, p, c):
         for pos, scan in p["fixture_positions"].items():
             if scan not in p["scan_ids"]:
                 out.append(_rule("payload/fixture_positions/" + pos, "fixture_position"))
+    if type_ == "execution.ended" and p.get("outcome") == "completed" and "stop_reason" in p:
+        out.append(_rule("payload/stop_reason", "stop_reason"))
     return out
 
 

@@ -112,6 +112,19 @@ class MonitorInterfaceTests(unittest.TestCase):
         self.assertTrue(all(src == "192.168.0.120" for _, src in calls))
         self.assertEqual(sum("10.10.10.10" in m or "192.0.2.9" in m for m in logs.output), 2)
 
+    def test_loopback_kept_for_a_local_dashboard(self):
+        # a FloorWatch on this PC (contract 1.4 work, package 7): 127.0.0.1 never leaves the PC
+        p = self.plan("enp2s0")
+        with mock.patch.object(agent_net, "route_device", return_value="lo") as route:
+            got = agent_net.resolve_targets("auto,127.0.0.1", [], p)
+        self.assertEqual(got, ["192.168.0.255", "127.0.0.1"])
+        route.assert_not_called()                      # no route lookup needed for loopback
+        self.assertEqual(agent_net.resolve_targets("auto,127.0.0.1", [], None)[-1:], ["127.0.0.1"])
+        for name in ("enp1s0", "eth9"):                # refused interface: still nothing at all
+            self.assertEqual(agent_net.resolve_targets("127.0.0.1", [], self.plan(name)), [])
+        self.assertTrue(agent_net.is_loopback("127.0.0.53"))
+        self.assertFalse(agent_net.is_loopback("192.168.0.5") or agent_net.is_loopback("host.local"))
+
     def test_without_monitor_interface_nothing_changes(self):
         with mock.patch.object(agent_net, "route_device") as route:
             self.assertEqual(agent_net.resolve_targets("192.168.0.5", [], None), ["192.168.0.5"])
@@ -165,6 +178,25 @@ class MonitorInterfaceSendTests(unittest.TestCase):
         self.assertEqual(s._sock.getsockname()[0], "127.0.0.2")
         self.assertTrue(s.send(b"y"))
         self.assertEqual(self.rx.recvfrom(2048)[1][0], "127.0.0.2")
+
+    def test_local_dashboard_with_a_lan_interface(self):
+        # bound to a LAN address (here: the first non-loopback one), still delivered to 127.0.0.1
+        import json as _json
+        import subprocess as _sp
+        addrs = [(i["ifname"], a["local"]) for i in _json.loads(_sp.run(["ip", "-j", "-4", "addr"], capture_output=True,
+                                                                       text=True).stdout)
+                 if i["ifname"] != "lo" and "UP" in i.get("flags", [])
+                 and i["ifname"] not in agent_net.mesa_interfaces(agent_net._read("/proc/net/arp"))   # never the Mesa card
+                 for a in i.get("addr_info", [])]
+        if not addrs:
+            self.skipTest("no IPv4 interface besides lo")
+        ifname, addr = addrs[0]
+        plan = agent_net.InterfacePlan(ifname, addr, None)
+        with mock.patch.object(agent_net, "plan_interface", return_value=plan):
+            s = self.sender("127.0.0.1", ifname)
+        self.assertEqual(s.targets, ["127.0.0.1"])
+        self.assertTrue(s.send(b"z"))
+        self.assertEqual(self.rx.recvfrom(2048)[0][-1:], b"z")
 
     def test_default_sender_is_unbound(self):
         s = self.sender("127.0.0.1", "")

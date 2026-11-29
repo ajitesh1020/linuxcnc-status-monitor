@@ -254,6 +254,29 @@ class OutboxTests(Base):
         self.assertEqual([e["producer"]["seq"] for e in self.stored()], [1, 2, 3, 4, 5, 6, 7])
         self.assertEqual(mw.ack()["seq"], 7)
 
+    def test_contract_1_4_tool_events_wait_for_a_service_that_lists_them(self):
+        # MillWright's tool.break_detected / tool.replaced / execution.ended stop_reason (contract 1.4) are copied
+        # like any other outbox event; the forwarder sends a type only when /v1/capabilities lists it
+        mw = MillWright(self.mw_data)
+        fx = os.path.join(ROOT, "contracts", "mes", "v1", "fixtures", "valid")
+        with closing(sqlite3.connect(mw.db)) as db, db:
+            for seq, name in enumerate(("tool_break_detected.json", "execution_ended_tool_broken.json",
+                                        "tool_replaced.json"), 1):
+                with open(os.path.join(fx, name), encoding="utf-8") as f:
+                    e = json.load(f)
+                e["producer"] = {"kind": "millwright", "id": "4d5e6f70-8192-43a4-b5c6-d7e8f9011223",
+                                 "epoch": mw.epoch, "seq": seq}
+                e["site_id"] = e["machine_id"] = None
+                db.execute("INSERT INTO mw_outbox(seq, event_id, type, occurred_at, body) VALUES(?,?,?,?,?)",
+                           (seq, e["event_id"], e["type"], 0.0, V.encode(e).decode()))
+        s = self.spool()
+        self.assertEqual(ml.OutboxReader(self.mw_data, s).step(), 3)
+        old_service = ["operator.session_started", "execution.started", "execution.ended"]
+        self.assertEqual(len(s.pending(types=old_service)), 1)          # only execution.ended goes to a 1.3 service
+        self.assertEqual(len(s.pending(types=old_service + ["tool.break_detected", "tool.replaced"])), 3)
+        with self.assertRaises(ms.SpoolError):                         # the agent itself never makes one
+            s.add("tool.break_detected", {"head": 0, "tool": 3, "detector": "laser_monitor"}, 1_800_000_000.0)
+
     def test_never_writes_millwright_db(self):
         mw = MillWright(self.mw_data)
         mw.add(3)
