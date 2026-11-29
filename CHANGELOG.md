@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- MES contract 1.4 vendored (FloorWatch e371ac7): MillWright's
+  `tool.break_detected`, `tool.replaced` and `execution.ended` `stop_reason`
+  (laser tool-break monitor on the depaneling router). The agent copies them
+  from MillWright's outbox like every other event and forwards a type only to a
+  site service whose `/v1/capabilities` lists it (already so); until then they
+  wait in the spool. The agent makes none of them itself.
+- A FloorWatch dashboard on the LinuxCNC PC itself: `monitor_pc_ip: "auto,
+  127.0.0.1"`. A loopback target is now kept when `monitor_interface` is set
+  (it never leaves the PC); before, it was dropped as "not reached through"
+  the interface. Without `monitor_interface` it already worked.
+
 ## [1.10.0] - 2026-11-28
 
 ### Added

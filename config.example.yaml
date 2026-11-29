@@ -22,6 +22,8 @@
 #                   monitoring PC's address changes.
 #   192.168.0.50    a fixed IP (only if broadcast is blocked on your network)
 #   office-pc.local a host name, looked up again every 30 s
+#   127.0.0.1       a FloorWatch dashboard on THIS PC (e.g. "auto, 127.0.0.1");
+#                   kept even with monitor_interface, it never leaves the PC
 monitor_pc_ip: "auto"
 
 # UDP port the dashboard listens on.

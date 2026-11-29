@@ -109,7 +109,9 @@ and without a site key anyone can pretend to be a machine.
    route out of another card (logged). If the card is missing, down, has no
    IPv4 address, is listed in `exclude_interfaces` or has a Mesa board on it,
    **nothing is sent** until that is fixed (re-checked every 30 s). No root
-   rights are needed.
+   rights are needed. A loopback target (`127.0.0.1`, a FloorWatch on this
+   same PC: `monitor_pc_ip: "auto, 127.0.0.1"`) is always kept: it never
+   leaves the PC.
 3. **History port on the same card, for the dashboard only:**
 
    ```yaml
