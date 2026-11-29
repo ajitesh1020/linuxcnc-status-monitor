@@ -5,6 +5,37 @@ types, new values in an enum that consumers already treat as "unknown → keep".
 Anything that would make an old event invalid, or change the meaning of a
 field, goes into `contracts/mes/v2/`.
 
+## 1.4 — tool breaks (laser tool-break monitor on the depaneling router)
+
+MillWright stops on a broken cutter (Panasonic HG-C laser monitor on the
+spindle head, or a length / diameter check), parks, marks the cutter BROKEN
+in Tool Life and resumes from the interrupted path once it is replaced.
+Before 1.4 MES saw only `execution.ended` outcome `aborted`.
+
+- `execution.ended` optional `stop_reason`: `operator`, `estop`,
+  `tool_broken`, `interlock`, `alarm`, `power_loss`, `other`. Says why a run
+  that did not complete stopped; omitted when the producer does not know. A
+  `completed` run has none (new rule `rule:stop_reason`; no earlier event
+  carries the field, so none becomes invalid). A run that resumes after the
+  cutter is replaced and completes is `completed` without a `stop_reason`;
+  the break is in `tool.break_detected`.
+- New type `tool.break_detected` (MillWright): `head`, `tool`, `detector`
+  (`laser_monitor`, `length_check`, `diameter_check`, `operator`), optional
+  `type`, `diameter`, `line`, `path` (depaneling path number), `board`
+  (position in the panel, fixture-position names), `cut_m` (cutter life used,
+  metres). `execution_id` is the run it happened in; it is not required,
+  because a length check at a manual tool change finds breaks outside a run.
+- New type `tool.replaced` (MillWright, the Replace button in Tool Life):
+  `tool`, `reason` (`broken`, `life_end`, `operator`, `other`), optional
+  `head`, `type`, `diameter`, `cut_m`, `life_m`, `usage` (counters as in
+  `tool.snapshot`) and `break_event_id` (the break it answers).
+  `operator_session_id` is the session that replaced it, null when nobody
+  was logged in.
+- Additive: consumers keep an unknown `stop_reason`, `detector` or `reason`
+  as unknown; a site service older than 1.4 holds `stop_reason` events as
+  `newer_contract`; the agent forwards the new types only to a service whose
+  `/v1/capabilities` lists them and keeps them in its spool until then.
+
 ## 1.3 — network code readers (MES plan P2.1: Keyence SR-X100 over TCP)
 
 - `scan.rejected_local` reason `no_read`: a network code reader was triggered

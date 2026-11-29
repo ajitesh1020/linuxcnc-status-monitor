@@ -103,6 +103,20 @@
       ],
       "requires": [],
       "schema": "events/program.version.schema.json"
+    },
+    "tool.break_detected": {
+      "producers": [
+        "millwright"
+      ],
+      "requires": [],
+      "schema": "events/tool.break_detected.schema.json"
+    },
+    "tool.replaced": {
+      "producers": [
+        "millwright"
+      ],
+      "requires": [],
+      "schema": "events/tool.replaced.schema.json"
     }
   }
 }

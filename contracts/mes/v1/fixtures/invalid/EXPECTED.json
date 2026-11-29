@@ -16,6 +16,11 @@
       "code": "uniqueItems",
       "layer": "schema"
     },
+    "completed_with_stop_reason": {
+      "path": "payload/stop_reason",
+      "code": "rule:stop_reason",
+      "layer": "rule"
+    },
     "correlation_missing_key": {
       "path": "correlation/scan_id",
       "code": "required",
@@ -161,9 +166,34 @@
       "code": "minimum",
       "layer": "schema"
     },
+    "stop_reason_unknown": {
+      "path": "payload/stop_reason",
+      "code": "enum",
+      "layer": "schema"
+    },
     "too_many_bound_scans": {
       "path": "payload/bound_scan_ids",
       "code": "maxItems",
+      "layer": "schema"
+    },
+    "tool_break_board_with_space": {
+      "path": "payload/board",
+      "code": "anyOf",
+      "layer": "schema"
+    },
+    "tool_break_detector_unknown": {
+      "path": "payload/detector",
+      "code": "enum",
+      "layer": "schema"
+    },
+    "tool_break_from_agent": {
+      "path": "producer/kind",
+      "code": "rule:producer",
+      "layer": "rule"
+    },
+    "tool_replaced_without_reason": {
+      "path": "payload/reason",
+      "code": "required",
       "layer": "schema"
     },
     "tool_snapshot_no_heads": {

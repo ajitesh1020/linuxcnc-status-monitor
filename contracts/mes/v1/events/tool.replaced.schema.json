@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fw.mes.event/1/tool.replaced",
+  "title": "A cutter was replaced (1.4)",
+  "description": "The operator pressed Replace in MillWright Tool Life. correlation.operator_session_id is the session that replaced it (null when nobody was logged in); correlation.execution_id is the run waiting on it, null outside a run. Life counters restart from zero after this event.",
+  "type": "object",
+  "required": [
+    "tool",
+    "reason"
+  ],
+  "properties": {
+    "tool": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999
+    },
+    "head": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "type": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 32
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "diameter": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
+      "enum": [
+        "broken",
+        "life_end",
+        "operator",
+        "other"
+      ],
+      "description": "broken: it was marked BROKEN; life_end: it reached its life limit; operator: replaced early by choice. Consumers keep an unknown value as unknown."
+    },
+    "cut_m": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Life used by the cutter taken out, metres cut."
+    },
+    "life_m": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its life limit, metres (null when none is set)."
+    },
+    "usage": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z_]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Other life counters of the cutter taken out, as in tool.snapshot (e.g. cuts, seconds)."
+    },
+    "break_event_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "event_id of the tool.break_detected this replacement answers, if any."
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    }
+  }
+}

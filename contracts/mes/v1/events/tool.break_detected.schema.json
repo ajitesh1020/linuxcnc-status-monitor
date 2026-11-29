@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fw.mes.event/1/tool.break_detected",
+  "title": "A broken cutter was detected (1.4)",
+  "description": "MillWright found a cutter broken (or missing) and stopped. correlation.execution_id is the run it happened in, null when it was found outside a run (e.g. a length check at a manual tool change). The run itself ends with execution.ended stop_reason tool_broken, or continues after the cutter is replaced (MillWright resumes from the interrupted path).",
+  "type": "object",
+  "required": [
+    "head",
+    "tool",
+    "detector"
+  ],
+  "properties": {
+    "head": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "tool": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999
+    },
+    "type": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 32
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "diameter": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "detector": {
+      "enum": [
+        "laser_monitor",
+        "length_check",
+        "diameter_check",
+        "operator"
+      ],
+      "description": "What found it: the spindle-head laser tool-break monitor, a tool length or diameter check, or the operator. Consumers keep an unknown value as unknown."
+    },
+    "line": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Program line executing when it was detected; null outside a run."
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Depaneling path number being cut, when the program has paths."
+    },
+    "board": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/position"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Board position in the panel being cut (same names as binding.requested fixture positions)."
+    },
+    "cut_m": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Cutter life used when it broke, metres cut."
+    }
+  },
+  "$defs": {
+    "position": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+    }
+  }
+}

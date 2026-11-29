@@ -15,6 +15,18 @@
         "interrupted_unknown"
       ]
     },
+    "stop_reason": {
+      "enum": [
+        "operator",
+        "estop",
+        "tool_broken",
+        "interlock",
+        "alarm",
+        "power_loss",
+        "other"
+      ],
+      "description": "Why a run that did not complete stopped (1.4). Omitted when the producer does not know or the run completed. Consumers keep an unknown value as unknown."
+    },
     "seconds": {
       "type": "number",
       "minimum": 0,
