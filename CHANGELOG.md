@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-11
+
 ### Added
 - MES contract 1.5 vendored (FloorWatch 1c886b2), for DePanel (pcb-depaneler
   `docs/LINUXCNC_PC_WORK.md` §2.0d, 13c). A read that answers a scan request
