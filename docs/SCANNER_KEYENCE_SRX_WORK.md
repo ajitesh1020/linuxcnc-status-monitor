@@ -302,6 +302,8 @@ session's call.
 - `<config dir>/mw_data/scan_request.json` (agent trigger only, written by
   MillWright) — `{"scanner": "A", "request_id": "<uuid>", "at": "<UTC ISO>"}`;
   the agent sends `LON`, waits up to `timeout_ms` (default 2000), `LOFF`.
+  Contract 1.5 (11 Dec 2026): the read it gets carries this `request_id` in
+  `scan.received` (DePanel writes the file too, with its 32-hex execution id).
 
 ### 4.3 Contract 1.3 (the Windows session adds it to FloorWatch; you re-vendor)
 

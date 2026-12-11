@@ -5,6 +5,38 @@ types, new values in an enum that consumers already treat as "unknown → keep".
 Anything that would make an old event invalid, or change the meaning of a
 field, goes into `contracts/mes/v2/`.
 
+## 1.5 — board results and verdicts tied to the scan (depaneling)
+
+DePanel (on MillWright) records each board of a panel as accepted, held,
+scrap or not cut, and maintenance records interrupted panels later. Before
+1.5 MES saw only the run (`execution.started` / `ended`), and a verdict in the
+feedback's `cycle_gate` could not be tied to the scan it judged.
+
+- `scan.received` optional `request_id` (printable ASCII, no spaces, at most
+  64): the `request_id` of the scan request (`scan_request.json`) that
+  triggered the read. Omitted for reads nobody requested (USB scanners).
+- New type `execution.boards` (MillWright; requires `execution_id`, the MES
+  run that executed the panel's program): `fixture`, `recipe`, `revision`
+  (0 for a trial program), `seq` (the cycle's sequence number, 1 to
+  16 000 000), `record_rev` (1, 2, ... each time the results change),
+  `final` (no board waits for a decision), `boards[]` with `board` (`"r,c"`),
+  `disposition` (`accepted`, `held`, `scrap`, `not_cut`), `machining_state`
+  (`complete`, `partial`, `unknown`, `none`) and optional `reason`, and
+  `source_ref` (the producer's own id of the panel cycle). A board appears
+  once (new rule `rule:board_repeated`). Consumers keep the highest
+  `record_rev` per `execution_id`; a lower or equal one arriving later is
+  stored but changes nothing.
+- Not an event, for the record: the feedback response's `cycle_gate` object
+  (`docs/MES_SERVICE_API.md`) gains optional `request_id` and `machine` (the
+  machine the verdict is for). `request_id` is set only when the newest scan
+  at the machine is bound and every bound scan there carries that same
+  `request_id`; otherwise it is omitted and a caller that needs it treats the
+  verdict as not tied to its request.
+- Additive: consumers keep an unknown `disposition` or `machining_state` as
+  unknown; a site service older than 1.5 holds `execution.boards` as
+  `newer_contract`; the agent forwards it only to a service whose
+  `/v1/capabilities` lists it and keeps it in its spool until then.
+
 ## 1.4 — tool breaks (laser tool-break monitor on the depaneling router)
 
 MillWright stops on a broken cutter (Panasonic HG-C laser monitor on the

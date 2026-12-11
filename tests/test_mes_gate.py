@@ -74,6 +74,13 @@ class GateWriterTests(unittest.TestCase):
                                        "cycle_gate": GATE})
         self.assertEqual([n for n in os.listdir(self.mw)], [mg.FILE_NAME])   # no temp file left
 
+    def test_contract_1_5_request_id_and_machine_pass_unchanged(self):
+        g = dict(GATE, machine=MACHINE, request_id="3f2a9c0d6b7e4f1a8c5d2e9b0a7f6c31")
+        self.assertTrue(self.w(feedback(gate=g), 1_800_000_000_123))
+        doc = self.read()
+        self.assertEqual(doc["cycle_gate"], g)
+        self.assertEqual(doc["machine_id"], MACHINE)
+
     def test_rewritten_every_time_so_the_age_moves(self):
         self.w(feedback(), 1_000)
         self.w(feedback(), 2_000)

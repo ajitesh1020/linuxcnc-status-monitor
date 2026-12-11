@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- MES contract 1.5 vendored (FloorWatch 1c886b2), for DePanel (pcb-depaneler
+  `docs/LINUXCNC_PC_WORK.md` §2.0d, 13c). A read that answers a scan request
+  (`mw_data/scan_request.json`, trigger `agent`) carries that request's
+  `request_id` in `scan.received`, so the site service can name the request
+  its `cycle_gate` verdict is for. A read nobody requested has none; an id
+  the contract refuses (not printable ASCII 1-64 without spaces) is left out
+  with a warning; an agent built against an older contract copy sends none.
+  `cycle_gate.json` still carries the response's `cycle_gate` unchanged (now
+  with `machine` and, when the service is certain, `request_id`) and the
+  top-level `machine_id`. MillWright's new `execution.boards` events are
+  forwarded like the others, only to a service that lists them.
 - MES contract 1.4 vendored (FloorWatch e371ac7): MillWright's
   `tool.break_detected`, `tool.replaced` and `execution.ended` `stop_reason`
   (laser tool-break monitor on the depaneling router). The agent copies them

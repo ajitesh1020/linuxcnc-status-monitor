@@ -56,6 +56,7 @@ RULES = {
     "raw": "scan data over the byte limit, not valid base64, or text with control characters",
     "fixture_position": "a fixture position names a scan that is not in scan_ids",
     "stop_reason": "a completed run has no stop_reason",
+    "board_repeated": "a board appears twice in boards",
     "too_large": "the encoded event is over max_event_bytes",
     "encoding": "not UTF-8",
     "json": "not a JSON object, or NaN / Infinity",
@@ -345,6 +346,14 @@ def _payload_rules(type_, p, c):
                 out.append(_rule("payload/fixture_positions/" + pos, "fixture_position"))
     if type_ == "execution.ended" and p.get("outcome") == "completed" and "stop_reason" in p:
         out.append(_rule("payload/stop_reason", "stop_reason"))
+    if type_ == "execution.boards" and isinstance(p.get("boards"), list):
+        seen = set()
+        for i, b in enumerate(p["boards"]):
+            name = b.get("board") if isinstance(b, dict) else None
+            if isinstance(name, str):
+                if name in seen:
+                    out.append(_rule("payload/boards/%d/board" % i, "board_repeated"))
+                seen.add(name)
     return out
 
 

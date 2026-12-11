@@ -117,6 +117,15 @@
       ],
       "requires": [],
       "schema": "events/tool.replaced.schema.json"
+    },
+    "execution.boards": {
+      "producers": [
+        "millwright"
+      ],
+      "requires": [
+        "execution_id"
+      ],
+      "schema": "events/execution.boards.schema.json"
     }
   }
 }

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fw.mes.event/1/execution.boards",
+  "title": "Per-board results of the panel a run cut (depaneling)",
+  "description": "MillWright sends it from DePanel's result file for the run (correlation.execution_id) that executed that panel's program, and again with a higher record_rev whenever the results change (e.g. maintenance records an interrupted panel). Consumers keep the highest record_rev per execution_id.",
+  "type": "object",
+  "required": [
+    "fixture",
+    "recipe",
+    "revision",
+    "seq",
+    "record_rev",
+    "final",
+    "boards",
+    "source_ref"
+  ],
+  "properties": {
+    "fixture": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,16}$",
+      "description": "The fixture (table) the panel was on, e.g. A or B."
+    },
+    "recipe": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[ -~]+$",
+      "description": "Recipe id (printable ASCII)."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "Released recipe revision; 0 for a trial (draft) program."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16000000,
+      "description": "The cycle's sequence number (the program's end marker)."
+    },
+    "record_rev": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "description": "1, 2, ... each time the results change; the highest one is the record."
+    },
+    "final": {
+      "type": "boolean",
+      "description": "true: no board waits for a decision; false: some boards may still be recorded later."
+    },
+    "boards": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/board"
+      }
+    },
+    "source_ref": {
+      "type": "string",
+      "pattern": "^[!-~]{1,64}$",
+      "description": "The producer's own id of the panel cycle (DePanel's execution id)."
+    }
+  },
+  "$defs": {
+    "board": {
+      "type": "object",
+      "required": [
+        "board",
+        "disposition",
+        "machining_state"
+      ],
+      "properties": {
+        "board": {
+          "type": "string",
+          "pattern": "^[0-9]{1,3},[0-9]{1,3}$",
+          "description": "Position in the panel: row,column (\"r,c\")."
+        },
+        "disposition": {
+          "enum": [
+            "accepted",
+            "held",
+            "scrap",
+            "not_cut"
+          ]
+        },
+        "machining_state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "none"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Optional: why it is held, scrapped or not cut."
+        }
+      }
+    }
+  }
+}
