@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-11
+
 ### Added
 - Binding of requested reads, for DePanel (pcb-depaneler `docs/LINUXCNC_PC_WORK.md`
   §2.0e, package 14b). New key `scanner_<n>_bind: off | request` (default
