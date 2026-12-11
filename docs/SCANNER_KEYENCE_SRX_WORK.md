@@ -283,6 +283,7 @@ scanner_A_terminator: "cr"            # cr | lf | crlf (package 0 confirms)
 scanner_A_max_len: 4096
 scanner_A_no_read_warn: 5             # % over the last 100 triggers
 scanner_A_pass_rate: 98               # % for the calibration test
+scanner_A_bind: "off"                 # off | request (needs trigger agent; DePanel package 14)
 ```
 
 Changed 28 Nov 2026 (user's decision, package 1 PR): the SR-X has no
@@ -304,6 +305,25 @@ session's call.
   the agent sends `LON`, waits up to `timeout_ms` (default 2000), `LOFF`.
   Contract 1.5 (11 Dec 2026): the read it gets carries this `request_id` in
   `scan.received` (DePanel writes the file too, with its 32-hex execution id).
+  Package 14 (DePanel `docs/LINUXCNC_PC_WORK.md` §2.0e, 11 Dec 2026): an optional
+  `"fixture"` (the table, FloorWatch's fixture position).
+- `<name>.bound.json` — `{"scan_id", "request_id"}`: the scan this scanner bound
+  for its last request (`scanner_<n>_bind: request`).
+- `<config dir>/mw_data/scan_reply.json` — `{"schema": "lcnc-agent.scan_reply/1",
+  "scanner", "request_id", "scan_id", "at"}`: written after every read that
+  answers a request and was sent with its `request_id`. MillWright names that
+  scan in `execution.started.bound_scan_ids` when it runs the request's DePanel
+  program (`mw_data/depanel_cycles/<request_id>.ngc`).
+
+**Binding (package 14).** With `scanner_<n>_bind: request`, such a read is
+followed by `binding.requested` (`scan_ids` = the scan, `fixture_positions` =
+`{fixture: scan}` when the request names a valid fixture, else `{}`). First the
+agent sends `binding.cleared` for the scan it bound for the previous request:
+FloorWatch supersedes a binding only while it is still waiting (no run used it,
+no supervisor holds it), so a DePanel cycle that never ran leaves nothing bound
+for the next one. A `binding.cleared` is never sent empty (that clears the whole
+machine). A read without its `request_id` (an older contract, an id the contract
+refuses) is never bound. `off` (the default): no binding, as before.
 
 ### 4.3 Contract 1.3 (the Windows session adds it to FloorWatch; you re-vendor)
 

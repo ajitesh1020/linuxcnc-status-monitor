@@ -84,6 +84,10 @@ AIM_ID = re.compile(rb"^\][A-Za-z][0-9A-Za-z]")
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 SCANNER_DIR = "scanner"
 REQUEST_FILE = "scan_request.json"
+REPLY_FILE = "scan_reply.json"      # package 14: which scan answered which request (MillWright reads it)
+REPLY_SCHEMA = "lcnc-agent.scan_reply/1"
+BIND_MODES = ("off", "request")
+POSITION = re.compile(r"[A-Za-z0-9_.-]{1,32}\Z")   # contract: binding.requested fixture position
 MAX_REQUEST_FILE = 4096
 
 STATES = ("connected", "disconnected", "error", "setup")
@@ -96,7 +100,7 @@ STATE_FIELD_MAX = {"model": 64, "serial": 128, "firmware": 64}
 # ---------------------------------------------------------------------------
 class ScannerConfig:
     __slots__ = ("name", "mode", "host", "port", "mac", "serial", "model", "trigger",
-                 "no_read", "terminator", "max_len", "no_read_warn", "pass_rate")
+                 "no_read", "terminator", "max_len", "no_read_warn", "pass_rate", "bind")
 
     def __init__(self, name: str, **kw: Any):
         self.name = name
@@ -112,11 +116,12 @@ class ScannerConfig:
         self.max_len = int(kw.get("max_len", MAX_LEN))
         self.no_read_warn = float(kw.get("no_read_warn", 5))
         self.pass_rate = float(kw.get("pass_rate", 98))
+        self.bind = kw.get("bind", "off")          # off | request (DePanel package 14)
 
 
 _KEYS = {"mode": str, "host": str, "port": int, "mac": str, "serial": str, "model": str,
          "trigger": str, "no_read": str, "terminator": str, "max_len": int,
-         "no_read_warn": float, "pass_rate": float}
+         "no_read_warn": float, "pass_rate": float, "bind": str}
 
 
 def normalize_mac(mac: Any) -> str:
@@ -158,6 +163,10 @@ def scanner_configs(raw: Dict[str, Any]) -> Tuple[List[ScannerConfig], List[str]
             why.append("bad port")
         if c.trigger not in ("reader", "agent"):
             why.append("trigger must be reader or agent")
+        if c.bind not in BIND_MODES:
+            why.append("bind must be off or request")
+        elif c.bind == "request" and c.trigger != "agent":
+            why.append("bind request needs trigger agent")
         if c.terminator not in agent_srx.TERMINATORS:
             why.append("terminator must be cr, lf or crlf")
         if not 1 <= c.max_len <= MAX_LEN:
@@ -271,6 +280,24 @@ def _parse_utc(s: str) -> float:
 
 
 REQUEST_ID = re.compile(r"[!-~]{1,64}\Z")     # contract 1.5 scan.received request_id
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\Z")
+
+
+def bound_path(config_dir: str, name: str) -> str:
+    """The scan this scanner bound for its last request (package 14): cleared at the next request."""
+    return os.path.join(scanner_dir(config_dir), "%s.bound.json" % name)
+
+
+def _write_atomic(path: str, doc: Dict[str, Any]) -> None:
+    tmp = "%s.tmp-%d" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def _utc(t: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % int((t % 1) * 1000)
 
 
 def read_request(path: str) -> Optional[Dict[str, Any]]:
@@ -316,6 +343,8 @@ class ScanWorker(threading.Thread):
         self.last_read: Optional[Dict[str, Any]] = None
         self.status: Dict[str, Any] = self._status_doc()
         self._lock_file = lock_path(config_dir, cfg.name)
+        self._bound_file = bound_path(config_dir, cfg.name)
+        self._bound: Optional[str] = self._read_bound()
         self._request_file = os.path.join(mw_data, REQUEST_FILE) if mw_data else None
         if self._request_file:                 # a request from before the start is not fired
             doc = read_request(self._request_file)
@@ -412,9 +441,10 @@ class ScanWorker(threading.Thread):
             self._window.append(False)
             self._reject("too_long", max(c.last_overlong_len, self.cfg.max_len + 1), b"")
 
-    def handle_line(self, line: bytes, request_id: Optional[str] = None) -> None:
+    def handle_line(self, line: bytes, request_id: Optional[str] = None, fixture: Optional[str] = None) -> None:
         """request_id: the scan request this read answers (contract 1.5), None for a read nobody
-        requested; put in scan.received only when the contract has it and the id fits it."""
+        requested; put in scan.received only when the contract has it and the id fits it.
+        fixture: the request's table (package 14), the binding's fixture position."""
         kind, info = classify_read(line, self.cfg)
         if kind == "no_read":
             self._window.append(True)
@@ -450,7 +480,63 @@ class ScanWorker(threading.Thread):
         self.last_read = {"code": display_code(line[3:] if "symbology" in info else line),
                           "status": "received", "reason": None,
                           "at_ms": int(self.now() * 1000), "scan_id": scan_id}
+        if "request_id" in payload:          # package 14: only a read tied to its request
+            self._reply(payload["request_id"], scan_id)
+            if self.cfg.bind == "request":
+                self._bind(payload["request_id"], scan_id, fixture)
         self._refresh_status()
+
+    # -- package 14: reply file and binding ---------------------------------
+    def _reply(self, request_id: str, scan_id: str) -> None:
+        """scan_reply.json: MillWright names this scan in the run of the request's program."""
+        if not self.mw_data:
+            return
+        try:
+            _write_atomic(os.path.join(self.mw_data, REPLY_FILE),
+                          {"schema": REPLY_SCHEMA, "scanner": self.cfg.name, "request_id": request_id,
+                           "scan_id": scan_id, "at": _utc(self.now())})
+        except OSError as e:                     # MillWright then names no scan: no attempt, nothing guessed
+            logger.error("scanner %s: %s not written: %s", self.cfg.name, REPLY_FILE, e)
+
+    def _read_bound(self) -> Optional[str]:
+        try:
+            with open(self._bound_file, encoding="utf-8") as f:
+                sid = json.load(f).get("scan_id")
+        except (OSError, ValueError, AttributeError):
+            return None
+        return sid if isinstance(sid, str) and UUID.match(sid) else None
+
+    def _bind(self, request_id: str, scan_id: str, fixture: Optional[str]) -> None:
+        """Bind the scan to this machine's next run (at the request's table). First clear the scan bound for the
+        previous request: FloorWatch supersedes it only if no run used it and no supervisor holds it, so a cycle
+        that never ran (blocked) leaves nothing bound. Never an empty clear (that clears the whole machine)."""
+        prev = self._bound
+        if prev and prev != scan_id:
+            try:
+                self.spool.add("binding.cleared", {"scan_ids": [prev],
+                                                   "reason": ("next scan request %s" % request_id)[:128]},
+                               self.now())
+            except Exception as e:
+                logger.error("scanner %s: binding of the previous scan not cleared: %s", self.cfg.name, e)
+        payload: Dict[str, Any] = {"scan_ids": [scan_id], "reason": ("scan request %s" % request_id)[:128]}
+        if isinstance(fixture, str) and POSITION.match(fixture):
+            payload["fixture_positions"] = {fixture: scan_id}
+        else:
+            payload["fixture_positions"] = {}
+            if fixture is not None:
+                logger.warning("scanner %s: request fixture %r is not a position name: bound without one",
+                               self.cfg.name, str(fixture)[:40])
+        try:
+            self.spool.add("binding.requested", payload, self.now())
+        except Exception as e:                   # not bound: MES says nothing_bound, DePanel blocks
+            logger.error("scanner %s: scan %s not bound: %s", self.cfg.name, scan_id, e)
+            return
+        self._bound = scan_id
+        try:
+            os.makedirs(os.path.dirname(self._bound_file), exist_ok=True)
+            _write_atomic(self._bound_file, {"scan_id": scan_id, "request_id": request_id})
+        except OSError as e:
+            logger.error("scanner %s: %s not written: %s", self.cfg.name, self._bound_file, e)
 
     def _no_read(self) -> None:
         if self.features.no_read:
@@ -511,13 +597,13 @@ class ScanWorker(threading.Thread):
             line = c.read_line(min(left, POLL_S))
             self._check_overlong(c)
             if line is not None:
-                self.handle_line(line, doc["request_id"])
+                self.handle_line(line, doc["request_id"], doc.get("fixture"))
                 got = True
         c.command("LOFF")
         if not got:                              # the reader sends its no-read string on LOFF
             line = c.read_line(AFTER_LOFF_S)
             if line is not None:
-                self.handle_line(line, doc["request_id"])
+                self.handle_line(line, doc["request_id"], doc.get("fixture"))
             else:
                 logger.info("scanner %s: request %s: nothing read", self.cfg.name, doc["request_id"])
 

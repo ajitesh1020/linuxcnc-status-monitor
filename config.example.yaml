@@ -114,6 +114,8 @@ mes_discovery_port: 5007
 #   scanner_<n>_no_read: "ERROR"       scanner_<n>_terminator: "cr"   (cr | lf | crlf)
 #   scanner_<n>_max_len: 4096          scanner_<n>_no_read_warn: 5    (% -> "needs tuning")
 #   scanner_<n>_pass_rate: 98          (% for the calibration test)
+#   scanner_<n>_bind: "off"            off | request: bind each requested read to the
+#                                      machine's next run (DePanel; needs trigger agent)
 scanners: ""                # e.g. "A"; "" = no scanner
 
 # Also read LinuxCNC's NML error channel to send error message text.
