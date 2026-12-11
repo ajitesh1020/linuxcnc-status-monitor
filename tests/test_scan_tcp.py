@@ -556,6 +556,122 @@ class RequestIdTests(AgentTriggerTests):
         self.assertNotIn("request_id", self.spool.of("scan.received")[0])
 
 
+class BindTests(AgentTriggerTests):
+    """Package 14 (DePanel §2.0e): a requested read is bound to the machine's next run, the previous request's
+    binding cleared first, and scan_reply.json names the scan for MillWright."""
+    v13 = True
+
+    def reply(self):
+        with open(os.path.join(self.mw_data, st.REPLY_FILE)) as f:
+            return json.load(f)
+
+    def bindings(self):
+        return [(t, p) for t, p, _ in self.spool.events if t.startswith("binding.")]
+
+    def test_bound_at_the_requested_fixture_and_reply_written(self):
+        w = self.worker(trigger="agent", bind="request")
+        self.connected(w)
+        doc = self.request(rid="a" * 32, fixture="B")
+        self.assertTrue(wait_for(lambda: self.spool.of("binding.requested")))
+        sid = self.spool.events[[t for t, _, _ in self.spool.events].index("scan.received")][2]["scan_id"]
+        self.assertEqual(self.bindings(), [("binding.requested", {"scan_ids": [sid], "fixture_positions": {"B": sid},
+                                                                  "reason": "scan request " + "a" * 32})])
+        r = self.reply()
+        self.assertEqual((r["schema"], r["scanner"], r["request_id"], r["scan_id"]),
+                         ("lcnc-agent.scan_reply/1", "A", doc["request_id"], sid))
+        self.assertRegex(r["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+
+    def test_next_request_clears_the_previous_binding_first(self):
+        self.fake.codes.append("TRIG-2")
+        w = self.worker(trigger="agent", bind="request")
+        self.connected(w)
+        self.request(rid="r1", fixture="A")
+        self.assertTrue(wait_for(lambda: len(self.spool.of("binding.requested")) == 1))
+        first = self.spool.of("binding.requested")[0]["scan_ids"][0]
+        self.request(rid="r2", fixture="B")
+        self.assertTrue(wait_for(lambda: len(self.spool.of("binding.requested")) == 2))
+        second = self.spool.of("binding.requested")[1]["scan_ids"][0]
+        self.assertEqual([t for t, _ in self.bindings()], ["binding.requested", "binding.cleared", "binding.requested"])
+        self.assertEqual(self.spool.of("binding.cleared"), [{"scan_ids": [first], "reason": "next scan request r2"}])
+        self.assertNotEqual(first, second)
+
+    def test_previous_binding_survives_a_restart(self):
+        w = self.worker(trigger="agent", bind="request")
+        self.connected(w)
+        self.request(rid="r1")
+        self.assertTrue(wait_for(lambda: self.spool.of("binding.requested")))
+        first = self.spool.of("binding.requested")[0]["scan_ids"][0]
+        w.stop()
+        self.fake.codes.append("TRIG-2")
+        w2 = self.worker(trigger="agent", bind="request")
+        self.connected(w2)
+        self.request(rid="r2")
+        self.assertTrue(wait_for(lambda: self.spool.of("binding.cleared")))
+        self.assertEqual(self.spool.of("binding.cleared")[0]["scan_ids"], [first])
+
+    def test_no_or_bad_fixture_binds_without_a_position(self):
+        w = self.worker(trigger="agent", bind="request")
+        self.connected(w)
+        with self.assertLogs("agent_scan_tcp", "WARNING") as logs:
+            self.request(rid="r1", fixture="not a position!")
+            self.assertTrue(wait_for(lambda: self.spool.of("binding.requested")))
+        self.assertEqual(self.spool.of("binding.requested")[0]["fixture_positions"], {})
+        self.assertIn("not a position name", "\n".join(logs.output))
+
+    def test_bind_off_sends_no_binding_but_writes_the_reply(self):
+        w = self.worker(trigger="agent")
+        self.connected(w)
+        self.request(rid="r1", fixture="A")
+        self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+        self.assertTrue(wait_for(lambda: os.path.exists(os.path.join(self.mw_data, st.REPLY_FILE))))
+        self.assertEqual(self.bindings(), [])
+
+    def test_never_bound_without_its_request_id(self):
+        for case in ("unrequested", "bad id", "old contract"):
+            with self.subTest(case):
+                self.spool.events.clear()
+                self.fake.codes.append("TRIG-" + case.replace(" ", "-"))
+                if case == "old contract":
+                    self.features = st.ContractFeatures(contract_12(self.tmp.name))
+                w = self.worker(trigger="agent", bind="request")
+                self.connected(w)
+                if case == "unrequested":
+                    self.fake.push(b"PCB-FREE")
+                else:
+                    self.request(rid="has a space" if case == "bad id" else "r-old")
+                self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+                time.sleep(0.2)
+                self.assertEqual(self.bindings(), [])
+                self.assertFalse(os.path.exists(os.path.join(self.mw_data, st.REPLY_FILE)))
+                w.stop()
+
+    def test_not_bound_when_the_spool_refuses(self):
+        w = self.worker(trigger="agent", bind="request")
+        self.connected(w)
+        real = self.spool.add
+
+        def add(type_, payload, occurred, correlation=None, force=False):
+            if type_ == "binding.requested":
+                raise ms.SpoolFull("full")
+            return real(type_, payload, occurred, correlation, force)
+        self.spool.add = add
+        with self.assertLogs("agent_scan_tcp", "ERROR") as logs:
+            self.request(rid="r1")
+            self.assertTrue(wait_for(lambda: any("not bound" in m for m in logs.output)))
+        self.assertFalse(os.path.exists(st.bound_path(self.config_dir, "A")))
+
+    def test_config(self):
+        base = {"scanners": "A", "scanner_A_mode": "tcp", "scanner_A_trigger": "agent"}
+        cfgs, problems = st.scanner_configs(dict(base, scanner_A_bind="request"))
+        self.assertEqual((cfgs[0].bind, problems), ("request", []))
+        self.assertEqual(st.scanner_configs(base)[0][0].bind, "off")
+        for extra, why in (({"scanner_A_bind": "always"}, "bind must be off or request"),
+                           ({"scanner_A_bind": "request", "scanner_A_trigger": "reader"}, "needs trigger agent")):
+            cfgs, problems = st.scanner_configs(dict(base, **extra))
+            self.assertEqual(cfgs, [])
+            self.assertIn(why, problems[0])
+
+
 class RealSpoolTests(WorkerBase):
     """Every event the worker makes passes the vendored contract (the spool
     validates before storing)."""

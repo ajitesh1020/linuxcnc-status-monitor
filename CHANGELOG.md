@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Binding of requested reads, for DePanel (pcb-depaneler `docs/LINUXCNC_PC_WORK.md`
+  §2.0e, package 14b). New key `scanner_<n>_bind: off | request` (default
+  `off`; `request` needs `trigger: agent`). With `request`, a read that answers
+  a scan request and carries its `request_id` is followed by
+  `binding.requested`, at the request's `fixture` (new optional field of
+  `scan_request.json`) as the fixture position. The scan bound for the previous
+  request is cleared first (`binding.cleared` naming that scan only; FloorWatch
+  supersedes it only if no run used it), so a cycle that never ran leaves
+  nothing bound. After every read tied to a request the agent writes
+  `mw_data/scan_reply.json` (`lcnc-agent.scan_reply/1`: scanner, request_id,
+  scan_id, at), which MillWright reads to name the scan in the run.
+
 ## [1.11.0] - 2026-12-11
 
 ### Added
