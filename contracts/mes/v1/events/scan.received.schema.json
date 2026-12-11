@@ -40,6 +40,11 @@
         "timeout"
       ],
       "description": "What ended the scan."
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[!-~]{1,64}$",
+      "description": "Optional (1.5): the request_id of the scan request (MillWright / DePanel scan_request.json) that triggered this read; omitted for reads nobody requested."
     }
   },
   "$defs": {

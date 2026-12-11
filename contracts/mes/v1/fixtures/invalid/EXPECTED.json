@@ -6,6 +6,26 @@
       "code": "rule:machine_id_required",
       "layer": "rule"
     },
+    "boards_board_repeated": {
+      "path": "payload/boards/1/board",
+      "code": "rule:board_repeated",
+      "layer": "rule"
+    },
+    "boards_disposition_unknown": {
+      "path": "payload/boards/0/disposition",
+      "code": "enum",
+      "layer": "schema"
+    },
+    "boards_from_agent": {
+      "path": "producer/kind",
+      "code": "rule:producer",
+      "layer": "rule"
+    },
+    "boards_without_execution_id": {
+      "path": "correlation/execution_id",
+      "code": "rule:correlation_required",
+      "layer": "rule"
+    },
     "boot_id_with_space": {
       "path": "clock/boot_id",
       "code": "pattern",
@@ -145,6 +165,11 @@
       "path": "payload/raw",
       "code": "rule:raw",
       "layer": "rule"
+    },
+    "scan_request_id_with_space": {
+      "path": "payload/request_id",
+      "code": "pattern",
+      "layer": "schema"
     },
     "scan_without_scan_id": {
       "path": "correlation/scan_id",

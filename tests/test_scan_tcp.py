@@ -41,14 +41,16 @@ def wait_for(cond, timeout=3.0):
 
 
 def contract_12(tmp):
-    """A copy of the vendored contract (1.3) with the 1.3 additions taken out, as
-    an agent built against contract 1.2 has it; for ContractFeatures only."""
+    """A copy of the vendored contract with the 1.3 additions (and 1.5's scan
+    request_id) taken out, as an agent built against contract 1.2 has it; for
+    ContractFeatures only."""
     d = os.path.join(tmp, "contract12")
     shutil.copytree(CONTRACT, d)
     for name, edit in (("scan.rejected_local", lambda s: s["properties"]["reason"]["enum"].remove("no_read")),
                        ("scanner.state", lambda s: (s["properties"]["state"]["enum"].remove("setup"),
                                                     [s["properties"].pop(k) for k in
-                                                     ("model", "serial", "firmware")]))):
+                                                     ("model", "serial", "firmware")])),
+                       ("scan.received", lambda s: s["properties"].pop("request_id"))):
         p = os.path.join(d, "events", name + ".schema.json")
         with open(p, encoding="utf-8") as f:
             s = json.load(f)
@@ -515,6 +517,43 @@ class AgentTriggerTests(WorkerBase):
         self.request(rid=doc["request_id"])
         time.sleep(0.6)
         self.assertEqual(self.fake.received.count("LON"), 1)
+
+
+class RequestIdTests(AgentTriggerTests):
+    """Contract 1.5: a read answering a scan request carries its request_id."""
+    v13 = True
+
+    def test_request_id_goes_into_scan_received(self):
+        w = self.worker(trigger="agent")
+        self.connected(w)
+        doc = self.request(rid="3f2a9c0d6b7e4f1a8c5d2e9b0a7f6c31")
+        self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+        self.assertEqual(self.spool.of("scan.received")[0]["request_id"], doc["request_id"])
+
+    def test_a_read_nobody_requested_has_none(self):
+        w = self.worker(trigger="agent")
+        self.connected(w)
+        self.fake.push(b"PCB-FREE")
+        self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+        self.assertNotIn("request_id", self.spool.of("scan.received")[0])
+
+    def test_an_id_the_contract_refuses_is_left_out(self):
+        w = self.worker(trigger="agent")
+        self.connected(w)
+        with self.assertLogs("agent_scan_tcp", "WARNING") as logs:
+            self.request(rid="has a space")
+            self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+        self.assertNotIn("request_id", self.spool.of("scan.received")[0])
+        self.assertIn("does not fit the contract", "\n".join(logs.output))
+
+    def test_older_contract_sends_none(self):
+        self.features = st.ContractFeatures(contract_12(self.tmp.name))
+        self.assertFalse(self.features.request_id)
+        w = self.worker(trigger="agent")
+        self.connected(w)
+        self.request(rid="req-1")
+        self.assertTrue(wait_for(lambda: self.spool.of("scan.received")))
+        self.assertNotIn("request_id", self.spool.of("scan.received")[0])
 
 
 class RealSpoolTests(WorkerBase):

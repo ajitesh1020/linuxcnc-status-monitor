@@ -24,6 +24,8 @@ Per read-data line from the reader (agent_srx.SrxClient):
         symbology = the AIM identifier the reader puts in front ("]d2"),
         raw as UTF-8 text, or base64 when it isn't clean UTF-8 or holds a
         separator. Stored in the spool (durable) before the status shows it.
+        A read answering a scan request carries its request_id (contract 1.5;
+        omitted when the vendored contract is older or the id doesn't fit).
   * spool full -> scan.rejected_local "spool_full" (stored over the budget).
 
 The worker:
@@ -183,6 +185,8 @@ class ContractFeatures:
         self.no_read = "no_read" in rej.get("reason", {}).get("enum", [])
         self.setup = "setup" in st.get("state", {}).get("enum", [])
         self.state_fields = {k for k in ("model", "serial", "firmware") if k in st}
+        # contract 1.5: scan.received request_id (the scan request that triggered the read)
+        self.request_id = "request_id" in schema("scan.received").get("properties", {})
 
     @property
     def v13(self) -> bool:
@@ -264,6 +268,9 @@ def _parse_utc(s: str) -> float:
         raise ValueError(s)
     parts = [int(x) for x in m.groups()[:6]]
     return calendar.timegm(tuple(parts) + (0, 0, 0)) + float(m.group(7) or 0)
+
+
+REQUEST_ID = re.compile(r"[!-~]{1,64}\Z")     # contract 1.5 scan.received request_id
 
 
 def read_request(path: str) -> Optional[Dict[str, Any]]:
@@ -405,7 +412,9 @@ class ScanWorker(threading.Thread):
             self._window.append(False)
             self._reject("too_long", max(c.last_overlong_len, self.cfg.max_len + 1), b"")
 
-    def handle_line(self, line: bytes) -> None:
+    def handle_line(self, line: bytes, request_id: Optional[str] = None) -> None:
+        """request_id: the scan request this read answers (contract 1.5), None for a read nobody
+        requested; put in scan.received only when the contract has it and the id fits it."""
         kind, info = classify_read(line, self.cfg)
         if kind == "no_read":
             self._window.append(True)
@@ -426,6 +435,12 @@ class ScanWorker(threading.Thread):
             return
         self._recent.append(t)
         payload = dict(info, scanner_id=self.cfg.name)
+        if request_id is not None and self.features.request_id:
+            if REQUEST_ID.match(request_id):
+                payload["request_id"] = request_id
+            else:                                # no id at all: MES then cannot tie its verdict to it
+                logger.warning("scanner %s: request id %r does not fit the contract: scan sent without it",
+                               self.cfg.name, request_id[:80])
         scan_id = str(uuid.uuid4())
         try:
             self.spool.add("scan.received", payload, self.now(), {"scan_id": scan_id})
@@ -496,13 +511,13 @@ class ScanWorker(threading.Thread):
             line = c.read_line(min(left, POLL_S))
             self._check_overlong(c)
             if line is not None:
-                self.handle_line(line)
+                self.handle_line(line, doc["request_id"])
                 got = True
         c.command("LOFF")
         if not got:                              # the reader sends its no-read string on LOFF
             line = c.read_line(AFTER_LOFF_S)
             if line is not None:
-                self.handle_line(line)
+                self.handle_line(line, doc["request_id"])
             else:
                 logger.info("scanner %s: request %s: nothing read", self.cfg.name, doc["request_id"])
 

@@ -11,7 +11,10 @@ agent_mes_gate.py  —  the cycle gate verdict for MillWright (MES plan P5.5)
 ==========================================================================
 The site service's feedback response (GET /v1/agents/{machine_id}/feedback)
 carries "cycle_gate": {"policy", "validated", "reasons", "order"}: is there a
-validated job at this machine? MillWright never talks to the service; it
+validated job at this machine? Contract 1.5 adds "machine" (the machine
+judged) and, only when the service is certain, "request_id" (the scan
+request the verdict is for: DePanel matches it to its panel). Both pass
+through unchanged, like any key the service adds. MillWright never talks to the service; it
 applies its own optional "no validated job, no Cycle Start" rule at Cycle
 Start using the last verdict the agent hands over in
 
